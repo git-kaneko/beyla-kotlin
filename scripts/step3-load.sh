@@ -5,7 +5,7 @@
 # README 6 の注記にあるとおり、単発リクエストでは carrier の載せ替えが
 # 起きにくく差が出ない。ここで初めて数字として出るはず。
 #
-# 結果は results/step3-{off,on}.json と results/step3-summary.md に残る。
+# 結果は $RESULTS_DIR/step3-{false,true}.json と step3-summary.md に残る(既定は results/、mac は results/mac/)。
 # README 7 の記録事項 2 がこれにあたる。
 source "$(dirname "$0")/lib.sh"
 
@@ -36,12 +36,11 @@ run_load() {
   info "Tempo への書き込みが落ち着くまで待つ (30 秒)"
   sleep 30
 
-  mkdir -p results
   python3 scripts/analyze-traces.py \
     --tempo "$TEMPO_URL" \
     --start "$t0" --end "$t1" \
     --label "$label" \
-    --json "results/step3-${vt}.json"
+    --json "$RESULTS_DIR/step3-${vt}.json"
 }
 
 run_load false "仮想スレッド OFF"
@@ -50,12 +49,12 @@ run_load true  "仮想スレッド ON"
 show_beyla_agent_log
 
 say "OFF / ON の比較表を作る"
-python3 - <<'PYEOF'
+RESULTS_DIR="$RESULTS_DIR" python3 - <<'PYEOF'
 import json, os
 
 rows = []
 for vt, label in (("false", "OFF"), ("true", "ON")):
-    path = f"results/step3-{vt}.json"
+    path = os.path.join(os.environ["RESULTS_DIR"], f"step3-{vt}.json")
     if os.path.exists(path):
         rows.append((label, json.load(open(path))))
 
@@ -77,7 +76,7 @@ lines = [
     "| 期待どおりの形のトレース | " + " | ".join(f"{r['well_formed_traces']} ({pct(r['well_formed_ratio'])})" for _, r in rows) + " |",
     "",
 ]
-out = "results/step3-summary.md"
+out = os.path.join(os.environ["RESULTS_DIR"], "step3-summary.md")
 open(out, "w", encoding="utf-8").write("\n".join(lines))
 print("\n".join(lines))
 print(f"書き出しました: {out}")

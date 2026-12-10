@@ -36,7 +36,7 @@ done
 
 say "Prometheus 側の見え方"
 info "5xx のレート:"
-curl -sG "http://localhost:9090/api/v1/query" \
+curl -sG "$PROMETHEUS_URL/api/v1/query" \
   --data-urlencode 'query=sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1m]))' \
   | python3 -m json.tool 2>/dev/null | head -40 || true
 

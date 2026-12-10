@@ -127,7 +127,7 @@ if echo "$LOG" | grep -q "bpffs"; then
   echo "        これは pin したマップを使う機能(プロファイル相関)が無効になるだけで、"
   echo "        トレースとメトリクスには影響しません。"
 fi
-if echo "$LOG" | grep -q "uprobe_multi"; then
+if echo "$LOG" | grep -q "uprobe_multi not supported"; then
   echo
   echo "  参考: \"bpf_link_uprobe_multi not supported\" も無害です。"
   echo "        カーネル 6.6 未満では uprobe を perf event として付ける経路に落ちるだけです。"

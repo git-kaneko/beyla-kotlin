@@ -5,11 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-mkdir -p results
-OUT=results/versions.md
+RESULTS_DIR=$(grep -E '^RESULTS_DIR=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)
+RESULTS_DIR=${RESULTS_DIR:-results}
+mkdir -p "$RESULTS_DIR"
+OUT=$RESULTS_DIR/versions.md
 
-bootver=$(grep -oP 'id\("org\.springframework\.boot"\) version "\K[^"]+' build.gradle.kts)
-ktver=$(grep -oP 'kotlin\("jvm"\) version "\K[^"]+' build.gradle.kts)
+bootver=$(sed -nE 's/.*id\("org\.springframework\.boot"\) version "([^"]+)".*/\1/p' build.gradle.kts)
+ktver=$(sed -nE 's/.*kotlin\("jvm"\) version "([^"]+)".*/\1/p' build.gradle.kts)
 beylaver=$(grep -E '^BEYLA_VERSION=' .env 2>/dev/null | cut -d= -f2 || echo "(.env なし)")
 
 {
@@ -22,7 +24,7 @@ beylaver=$(grep -E '^BEYLA_VERSION=' .env 2>/dev/null | cut -d= -f2 || echo "(.e
   echo "| Beyla イメージ | grafana/beyla:${beylaver} |"
   echo "| Spring Boot | ${bootver} |"
   echo "| Kotlin | ${ktver} |"
-  echo "| JDK (コンテナ) | $(docker run --rm eclipse-temurin:21-jdk-noble java -version 2>&1 | head -1) |"
+  echo "| JDK (コンテナ) | $(docker run --rm eclipse-temurin:21-jdk-noble java -version 2>&1 | grep -m1 " version ") |"
   echo "| Docker | $(docker --version) |"
   echo "| Docker Compose | $(docker compose version --short 2>/dev/null || echo '不明') |"
   echo "| カーネル (コンテナから) | $(docker run --rm alpine uname -r 2>/dev/null || echo '不明') |"
@@ -32,7 +34,7 @@ beylaver=$(grep -E '^BEYLA_VERSION=' .env 2>/dev/null | cut -d= -f2 || echo "(.e
   echo "## コンテナイメージ"
   echo
   echo '```'
-  grep -E '^\s+image: ' compose.yaml | sed 's/^\s*image: /  /'
+  docker compose --profile load config --images 2>/dev/null | sed 's/^/  /'
   echo '```'
   echo
   echo "## .env"

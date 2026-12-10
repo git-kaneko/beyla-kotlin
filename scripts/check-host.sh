@@ -100,6 +100,24 @@ else
 fi
 
 echo
+echo "== tracefs =="
+# Beyla はカーネルの FIONREAD バグ(6.6.128+ / 6.12.75+ / 6.18.14+ / 6.19+)を
+# BPF で補償する。その取り付けに tracefs が要り、取り付けられないと
+# "context propagation is disabled: the BPF compensation is ineffective" で伝播が止まる。
+# Docker Desktop for Mac の VM は /sys/kernel/tracing に tracefs をマウントしていない。
+if docker run --rm -v /sys/kernel/tracing:/t:ro alpine sh -c 'ls /t | grep -q .' 2>/dev/null; then
+  ok "/sys/kernel/tracing に tracefs がマウントされています"
+else
+  if [[ -f .env ]] && grep -qE '^COMPOSE_FILE=.*compose\.mac\.yaml' .env; then
+    ok "/sys/kernel/tracing は空ですが、.env で compose.mac.yaml を重ねているので Beyla 側でマウントされます"
+  else
+    warn "/sys/kernel/tracing が空です → Beyla のコンテキスト伝播が無効になります"
+    echo "      .env に COMPOSE_FILE=compose.yaml:compose.mac.yaml を入れてください"
+    echo "      (compose.mac.yaml が tracefs をボリュームとしてマウントします)。"
+  fi
+fi
+
+echo
 echo "== まとめ =="
 echo "  .env に入れる値: CONTEXT_PROPAGATION=$PROP"
 echo
@@ -131,7 +149,11 @@ if [[ -f .env ]]; then
   CUR=$(grep -E '^CONTEXT_PROPAGATION=' .env | tail -1 | cut -d= -f2 || true)
   if [[ "$CUR" != "$PROP" ]]; then
     warn "いまの .env は CONTEXT_PROPAGATION=$CUR です。書き換えるならこちら:"
-    echo "      sed -i 's/^CONTEXT_PROPAGATION=.*/CONTEXT_PROPAGATION=$PROP/' .env"
+    if [[ "$(uname -s)" == Darwin ]]; then
+      echo "      sed -i '' 's/^CONTEXT_PROPAGATION=.*/CONTEXT_PROPAGATION=$PROP/' .env"
+    else
+      echo "      sed -i 's/^CONTEXT_PROPAGATION=.*/CONTEXT_PROPAGATION=$PROP/' .env"
+    fi
   else
     ok ".env は CONTEXT_PROPAGATION=$PROP になっています"
   fi

@@ -4,9 +4,16 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 
+env_value() {
+  local key=$1 default=$2 val=""
+  [[ -f .env ]] && val=$(grep -E "^${key}=" .env | tail -1 | cut -d= -f2- || true)
+  echo "${val:-$default}"
+}
+
 ORDER_URL=${ORDER_URL:-http://localhost:8080}
 INVENTORY_URL=${INVENTORY_URL:-http://localhost:8081}
 TEMPO_URL=${TEMPO_URL:-http://localhost:3200}
+PROMETHEUS_URL=${PROMETHEUS_URL:-http://localhost:$(env_value PROMETHEUS_PORT 9090)}
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 info() { printf '  %s\n' "$*"; }
@@ -15,7 +22,13 @@ require_env_file() {
   if [[ ! -f .env ]]; then
     info ".env がないので .env.example からコピーします"
     cp .env.example .env
+    if [[ "$(uname -s)" == Darwin ]]; then
+      info "macOS なので compose.mac.yaml と results/mac を使う設定にします"
+      sed -i '' -e 's/^# COMPOSE_FILE=/COMPOSE_FILE=/' -e 's/^# RESULTS_DIR=/RESULTS_DIR=/' .env
+    fi
   fi
+  RESULTS_DIR=$(env_value RESULTS_DIR results)
+  mkdir -p "$RESULTS_DIR"
 }
 
 # 仮想スレッドの ON / OFF を切り替えてアプリだけ入れ替える。

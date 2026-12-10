@@ -38,12 +38,11 @@ run_one() {
   python3 scripts/show-trace.py --since 5m --count 3 --tempo "$TEMPO_URL" || true
 
   say "$label: 集計"
-  mkdir -p results
   python3 scripts/analyze-traces.py \
     --tempo "$TEMPO_URL" \
     --start "$t0" --end "$(date +%s)" \
     --label "$label" \
-    --json "results/step1-2-${vt}.json" || true
+    --json "$RESULTS_DIR/step1-2-${vt}.json" || true
 }
 
 case "$MODE" in
@@ -59,5 +58,5 @@ esac
 show_beyla_agent_log
 
 say "まとめ"
-info "結果 JSON: results/step1-2-*.json"
+info "結果 JSON: $RESULTS_DIR/step1-2-*.json"
 info "Grafana でも見る: http://localhost:3000 → Explore → Tempo"
