@@ -60,19 +60,21 @@ def http_get_json(url: str, timeout: float = 30.0) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def search_trace_ids(tempo: str, start: int, end: int, limit_per_page: int = 1000) -> list[str]:
+def search_trace_ids(tempo: str, start: int, end: int, limit_per_page: int = 1000, slice_seconds: int = 1) -> list[str]:
     """時間範囲内のトレース ID を集める。
 
-    Tempo の検索は 1 回あたりの返却数に上限があるので、
-    取れた中で一番古いトレースの開始時刻まで end を詰めながら繰り返す。
+    Tempo の検索は 1 回あたりの返却数に上限があり、上限に達したときに
+    どのトレースが返るかも決まっていない。負荷をかけたときに取りこぼさないよう、
+    範囲を slice_seconds 秒ずつに区切って検索する。
     """
     query = '{resource.service.namespace="shop"}'
-    seen: dict[str, int] = {}
-    cursor_end = end
+    seen: set[str] = set()
+    ids: list[str] = []
 
-    while True:
+    for slice_start in range(start, end, slice_seconds):
+        slice_end = min(slice_start + slice_seconds, end)
         params = urllib.parse.urlencode(
-            {"q": query, "start": start, "end": cursor_end, "limit": limit_per_page}
+            {"q": query, "start": slice_start, "end": slice_end, "limit": limit_per_page}
         )
         try:
             body = http_get_json(f"{tempo}/api/search?{params}")
@@ -82,30 +84,15 @@ def search_trace_ids(tempo: str, start: int, end: int, limit_per_page: int = 100
             sys.exit(f"Tempo に接続できません: {e} (url={tempo})")
 
         traces = body.get("traces") or []
-        if not traces:
-            break
-
-        oldest_ms = None
-        new_count = 0
+        if len(traces) >= limit_per_page:
+            print(f"  警告: {slice_start} からの {slice_seconds} 秒で検索の上限 {limit_per_page} 件に達した", file=sys.stderr)
         for t in traces:
             tid = t.get("traceID")
-            start_ms = int(t.get("startTimeUnixNano", 0)) // 1_000_000
             if tid and tid not in seen:
-                seen[tid] = start_ms
-                new_count += 1
-            if start_ms and (oldest_ms is None or start_ms < oldest_ms):
-                oldest_ms = start_ms
+                seen.add(tid)
+                ids.append(tid)
 
-        if new_count == 0 or oldest_ms is None:
-            break
-        next_end = oldest_ms // 1000
-        if next_end >= cursor_end:
-            break
-        cursor_end = next_end
-        if cursor_end <= start:
-            break
-
-    return list(seen)
+    return ids
 
 
 def attr(attrs: list[dict], key: str) -> str | None:
@@ -153,6 +140,20 @@ def fetch_trace(tempo: str, trace_id: str) -> list[dict]:
                     }
                 )
     return spans
+
+
+def wait_until_settled(tempo: str, start: int, end: int, timeout: int, interval: int = 5) -> None:
+    deadline = time.time() + timeout
+    last = -1
+    stable = 0
+    while time.time() < deadline:
+        n = len(search_trace_ids(tempo, start, end))
+        stable = stable + 1 if n == last and n > 0 else 0
+        print(f"  Tempo の検索結果: {n} 件", file=sys.stderr)
+        if stable >= 2:
+            return
+        last = n
+        time.sleep(interval)
 
 
 def analyze(tempo: str, start: int, end: int) -> dict:
@@ -287,11 +288,16 @@ def main() -> None:
     p.add_argument("--end", type=int, help="終了 unix 秒")
     p.add_argument("--json", help="結果を JSON で書き出すパス")
     p.add_argument("--label", help="レポートの見出しに付けるラベル (例: VT=on)")
+    p.add_argument("--settle", type=int, default=0, help="検索件数が 3 回続けて同じになるまで最大この秒数待つ")
     args = p.parse_args()
 
     end = args.end or int(time.time())
     start = args.start if args.start is not None else end - parse_duration(args.since)
 
+    if end >= time.time():
+        time.sleep(end - time.time() + 1)
+    if args.settle:
+        wait_until_settled(args.tempo, start, end, args.settle)
     result = analyze(args.tempo, start, end)
     if args.label:
         result["label"] = args.label

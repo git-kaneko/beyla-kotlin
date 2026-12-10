@@ -31,18 +31,18 @@ run_one() {
     sleep 0.5
   done
 
-  info "Tempo に届くまで待つ (15 秒)"
-  sleep 15
+  local t1=$(( $(date +%s) + 1 ))
+
+  say "$label: 集計 (Tempo の検索に出そろうまで最大 120 秒待つ)"
+  python3 scripts/analyze-traces.py \
+    --tempo "$TEMPO_URL" \
+    --start "$t0" --end "$t1" \
+    --settle 120 \
+    --label "$label" \
+    --json "$RESULTS_DIR/step1-2-${vt}.json" || true
 
   say "$label: トレースの形"
   python3 scripts/show-trace.py --since 5m --count 3 --tempo "$TEMPO_URL" || true
-
-  say "$label: 集計"
-  python3 scripts/analyze-traces.py \
-    --tempo "$TEMPO_URL" \
-    --start "$t0" --end "$(date +%s)" \
-    --label "$label" \
-    --json "$RESULTS_DIR/step1-2-${vt}.json" || true
 }
 
 case "$MODE" in

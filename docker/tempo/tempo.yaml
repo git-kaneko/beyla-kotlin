@@ -21,7 +21,7 @@ distributor:
 ingester:
   # 検証中にすぐトレースを引けるよう、ブロックを短い間隔で切る。
   max_block_duration: 1m
-  complete_block_timeout: 1m
+  complete_block_timeout: 20m
 
 compactor:
   compaction:
