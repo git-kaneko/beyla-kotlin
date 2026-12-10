@@ -3,7 +3,8 @@
 README「8. ❓ 未確認事項」と「7. 📝 記事化のために記録すること」の受け皿。
 
 - **A. ドキュメントで裏が取れたこと** — 実機を動かす前に確定した分
-- **B. 実機で埋めること** — 動かさないと分からない分。テンプレートのまま置いてある
+- **B. 実機で埋めること** — 動かさないと分からない分。2026-12-10 時点で、B-1 / B-2a / B-3 系は記入済み。
+  B-2(手順 3 の負荷試験)と B-4(起動ログの貼り付け)はまだ空欄
 
 ---
 
@@ -135,17 +136,19 @@ README 3「使い分けの目安」3 のとおり、
 
 ### B-1. バージョン(README 7 記録事項 1)
 
-`scripts/record-versions.sh` が `results/versions.md` に書き出す。
+`scripts/record-versions.sh` は**まだ実行していない**(`results/versions.md` はない)。
+下の表は、リポジトリ内のファイルと 2026-12-06 の作業記録から拾った値。
+次に Docker を起動したときに `scripts/record-versions.sh` で確かめて置き換える。
 
-| 項目 | 値 |
-| --- | --- |
-| Beyla イメージ | (記入) |
-| Spring Boot | (記入) |
-| Kotlin | (記入) |
-| JDK | (記入) |
-| Docker / Compose | (記入) |
-| カーネル(`docker run --rm alpine uname -r`) | (記入) |
-| ホスト OS | (記入) |
+| 項目 | 値 | 出どころ |
+| --- | --- | --- |
+| Beyla イメージ | `grafana/beyla:3.46.0` | `.env.example` の `BEYLA_VERSION` |
+| Spring Boot | 4.1.3 | `build.gradle.kts` |
+| Kotlin | 2.3.21 | `build.gradle.kts` |
+| JDK | 21(`eclipse-temurin:21-jdk-noble`) | Dockerfile / Gradle toolchain |
+| Docker / Compose | 29.10.1 / 5.8.1 | B-3 の記録(2026-12-06) |
+| カーネル(`docker run --rm alpine uname -r`) | 6.18.58.1-microsoft-standard-WSL2 | `results/vt-matrix.md`。B-3 の時点では 5.15.146.1 |
+| ホスト OS | Windows + WSL2 + Docker Desktop(WSL Integration 有効) | B-3 |
 
 ### B-2a. 仮想スレッド × 並列呼び出しの 2×2(実測、2026-12-06)
 
@@ -220,7 +223,13 @@ Beyla のトレースは分断される」ということになる。
 
 ### B-2. 手順 3 の数字(README 7 記録事項 2)
 
-`scripts/step3-load.sh` が `results/step3-summary.md` に書き出す。
+**未実施(2026-12-10 時点)。** `scripts/step3-load.sh` が `results/step3-summary.md` に書き出す。
+
+B-2a で、単発のリクエストでも VT=ON + 並列のときにトレースが割れることが分かった。
+そのため下の「OFF と ON でほぼ差が出ない」という予想は、並列(既定)のままでは外れる見込み。
+負荷をかけるときは `PARALLEL_CALLS=true` と `false` の両方を測り、
+指標には orphan 数ではなく `client_rooted_traces` と `well_formed_traces` を使う
+(B-2a「読み取れること」4)。
 
 | 指標 | OFF | ON |
 | --- | --- | --- |
@@ -243,6 +252,12 @@ OFF と ON でほぼ差が出ない、というのが予想。
 という順で切り分ける(RUNBOOK の「切り分け」節)。
 
 ### B-3. 手順 0 の結果(README 7 記録事項 3)
+
+> **2026-12-10 追記:** この節はカーネル 5.15 の時点の記録。その後 WSL を更新して
+> カーネルは **6.18.58.1-microsoft-standard-WSL2** になり、下の「決定的な問題」
+> (`security_socket_accept` がない)は解消した。`CONTEXT_PROPAGATION` も `tcp` から `all` に戻した。
+> 6.18 で Java のスパンが出ることは B-2a の計測で確認できている。
+> ただし 6.18 で `scripts/check-host.sh` と `scripts/step0-smoke.sh` を流し直した記録は残っていない。
 
 README 8 未確認事項 1 は「macOS + Docker Desktop で動くか」だった。
 macOS はまだ試していないが、**WSL2 + Docker Desktop では動いた**(2026-12-06 実測)。
@@ -414,6 +429,7 @@ inside the container that forwards signals and reaps processes
 ### B-4. Beyla の起動ログ(README 7 記録事項 4)
 
 Java エージェントの注入に成功したかの判断材料。
+注入が成功したこと自体は B-3c で確認済み(アプリ側のログ)。Beyla 側のログは、まだ貼り付けていない。
 
 ```bash
 docker compose logs beyla | grep -i "java\|agent\|inject\|attach"

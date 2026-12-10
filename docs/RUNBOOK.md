@@ -139,6 +139,13 @@ order-api · POST /orders (server)
 
 Grafana で見る場合は http://localhost:3000 → Explore → Tempo → Search。
 
+> **実測(2026-12-06):** VT=true かつ並列(既定)だと、この形にならない。
+> `POST /orders` / `GET /stock/*` / `GET /price/*` の 3 本のトレースに割れる。
+> 詳細は [`FINDINGS.md`](FINDINGS.md) の B-2a。
+>
+> **既知の問題:** このスクリプトの集計(`results/step1-2-*.json`)が、トレースを 0 件と報告したことがある。
+> 原因は未調査。その場合は `python3 scripts/analyze-traces.py --since 5m` で集計し直す。
+
 単発で木を見たいだけなら:
 
 ```bash
@@ -149,8 +156,9 @@ python3 scripts/show-trace.py --since 5m --count 3
 
 ## 手順 3: 負荷をかけて親を失ったスパンを数える
 
-README 6 の注記どおり、単発では carrier の載せ替えが起きにくく差が出ない。
-ここで初めて数字になる。
+README 6 の注記では「単発では差が出ず、負荷をかけて初めて数字になる」と予想していた。
+実際には、並列呼び出しありだと単発の時点で差が出た(FINDINGS B-2a)。
+手順 3 では、負荷をかけたときに直列でも差が出るかを確かめる。
 
 ```bash
 scripts/step3-load.sh
@@ -178,6 +186,11 @@ K6_VUS=100 K6_DURATION=120s scripts/step3-load.sh
 | 根が 2 つ以上のトレース | 1 リクエスト = 1 根が期待値なので、2 つ以上は壊れている |
 | order から分離したトレース | order-api のスパンを含まないのに inventory-api のスパンを含むトレース |
 | 期待どおりの形のトレース | order と inventory の両方を含み、根が 1 つで、親なし迷子がいない |
+| 根が client のトレース(`client_rooted_traces`) | 根が client スパンのトレース。分断されたトレースの断片 |
+
+**親を失ったスパンの数だけを見ないこと。** VT=ON + 並列では、トレースが 3 つに割れても
+orphan は 0 件だった。断片が「根が 1 つできれいな」トレースとして出るため。
+`client_rooted_traces` と「期待どおりの形」で判断する。
 
 任意の時間範囲で後から集計し直すこともできる。
 

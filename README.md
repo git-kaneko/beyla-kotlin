@@ -269,8 +269,10 @@ executor をまたぐケースには当てはまらなかった。
 | 場所 | 中身 |
 | --- | --- |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | 実行手順。見出しの番号が上の「6. 検証手順」と対応している |
-| [`docs/FINDINGS.md`](docs/FINDINGS.md) | 「8. 未確認事項」のうちドキュメントで裏が取れた分と、実機で埋める分のテンプレート |
-| [`docs/2026-12-06-worklog.md`](docs/2026-12-06-worklog.md) | 実装した日の作業ログ。設計から変えた点とその理由、未検証の範囲 |
+| [`docs/FINDINGS.md`](docs/FINDINGS.md) | 「8. 未確認事項」のうちドキュメントで裏が取れた分(A 節)と、実機で確かめた分(B 節)。手順 3 の負荷試験の欄はまだ空 |
+| [`docs/2026-12-06-worklog.md`](docs/2026-12-06-worklog.md) | 実装した日の作業ログ。設計から変えた点とその理由、つまずいた点、2×2 の計測。末尾に 2026-12-10 時点の残作業 |
+| [`docs/site/index.html`](docs/site/index.html) | 記事として読める形にまとめた HTML ページ |
+| `results/` | 計測の生データ。`vt-matrix.md` が 2×2 の結果 |
 | `compose.yaml` | 5 の構成そのまま。order-api / inventory-api / PostgreSQL / Beyla / Tempo / Prometheus / Grafana |
 | `order-api/`, `inventory-api/` | Kotlin + Spring Boot MVC。5 の「アプリ側の決めごと」に従っている |
 | `docker/beyla/beyla-config.yml` | Beyla の設定。ポートごとのサービス名付けを含む |
