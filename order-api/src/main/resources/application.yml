@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: order-api
+  threads:
+    # README 5 「アプリ側の決めごと」4: 環境変数 SPRING_THREADS_VIRTUAL_ENABLED で切り替える。
+    # true にすると Tomcat のリクエストスレッドと applicationTaskExecutor が
+    # まとめて仮想スレッドになる。
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:false}
+  task:
+    execution:
+      pool:
+        # 仮想スレッド OFF のときだけ効く。並列呼び出しで詰まらない程度に取る。
+        core-size: ${APP_WORKER_POOL_SIZE:64}
+        max-size: ${APP_WORKER_POOL_SIZE:64}
+        queue-capacity: 1000
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/shop}
+    username: ${SPRING_DATASOURCE_USERNAME:shop}
+    password: ${SPRING_DATASOURCE_PASSWORD:shop}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+
+app:
+  inventory-base-url: ${APP_INVENTORY_BASE_URL:http://localhost:8081}
+  parallel-calls: ${APP_PARALLEL_CALLS:true}
+  worker-pool-size: ${APP_WORKER_POOL_SIZE:64}
+
+server:
+  port: 8080
+  shutdown: graceful
+
+logging:
+  level:
+    root: INFO
+    com.example: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{20} - %msg%n"

@@ -1,0 +1,39 @@
+{
+  "tempo": "http://localhost:3200",
+  "window": {
+    "start": "2026-12-06 15:45:57",
+    "end": "2026-12-06 15:46:04",
+    "seconds": 7
+  },
+  "traces": 32,
+  "total_spans": 299,
+  "orphan_spans": 0,
+  "orphan_span_ratio": 0.0,
+  "multi_root_traces": 0,
+  "multi_root_ratio": 0.0,
+  "client_rooted_traces": 1,
+  "client_rooted_ratio": 0.0312,
+  "entrypoint_traces": 29,
+  "zero_root_traces": 0,
+  "detached_traces": 2,
+  "detached_ratio": 0.0625,
+  "well_formed_traces": 29,
+  "well_formed_ratio": 0.9062,
+  "spans_by_service": {
+    "order-api": 175,
+    "inventory-api": 124
+  },
+  "orphans_by_service": {},
+  "spans_per_trace_histogram": {
+    "1": 1,
+    "4": 2,
+    "10": 29
+  },
+  "root_span_names": {
+    "order-api · POST /orders": 29,
+    "order-api · INSERT orders": 1,
+    "inventory-api · GET /price/{sku}": 1,
+    "inventory-api · GET /stock/{sku}": 1
+  },
+  "label": "VT=OFF"
+}

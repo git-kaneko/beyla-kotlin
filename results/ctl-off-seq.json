@@ -1,0 +1,34 @@
+{
+  "tempo": "http://localhost:3200",
+  "window": {
+    "start": "2026-12-06 15:49:51",
+    "end": "2026-12-06 15:49:56",
+    "seconds": 5
+  },
+  "traces": 33,
+  "total_spans": 330,
+  "orphan_spans": 0,
+  "orphan_span_ratio": 0.0,
+  "multi_root_traces": 0,
+  "multi_root_ratio": 0.0,
+  "client_rooted_traces": 0,
+  "client_rooted_ratio": 0.0,
+  "entrypoint_traces": 33,
+  "zero_root_traces": 0,
+  "detached_traces": 0,
+  "detached_ratio": 0.0,
+  "well_formed_traces": 33,
+  "well_formed_ratio": 1.0,
+  "spans_by_service": {
+    "order-api": 198,
+    "inventory-api": 132
+  },
+  "orphans_by_service": {},
+  "spans_per_trace_histogram": {
+    "10": 33
+  },
+  "root_span_names": {
+    "order-api · POST /orders": 33
+  },
+  "label": "VT=OFF + 直列"
+}

@@ -1,0 +1,60 @@
+# Beyla 設定。環境変数のほうが優先されるので、compose 側で上書きできる。
+# (公式ドキュメント: "Environment variables have priority over the properties
+#  in the configuration file.")
+
+log_level: info
+
+discovery:
+  # README 8 未確認事項 3 への対処。
+  # order-api も inventory-api も実行ファイルは java なので、
+  # 何も指定しないと両方 "java" という service.name になってしまう。
+  # ポートごとに instrument エントリを分けて、名前を明示的に付ける。
+  #
+  # ポートだけで選ぶと足りない。compose の beyla は pid: host なので、
+  # ホスト(Docker Desktop の VM)の全プロセスが候補に入る。
+  # 実測では coredns が order-api、dockerd が inventory-api として
+  # 計測されてしまい、/health や /ready のスパンでトレースが埋まった。
+  # exe_path と containers_only を足して java のコンテナプロセスに限定する。
+  instrument:
+    - open_ports: 8080
+      exe_path: "*/java"
+      containers_only: true
+      name: order-api
+      namespace: shop
+    - open_ports: 8081
+      exe_path: "*/java"
+      containers_only: true
+      name: inventory-api
+      namespace: shop
+
+ebpf:
+  # 分散トレースのためのコンテキスト伝播。既定は無効。
+  #
+  #   headers = 平文 HTTP ヘッダに traceparent を注入する。
+  #             受信ヘッダの解析に bpf_loop を使うのでカーネル 5.17 以上が必要。
+  #   tcp     = TCP オプション kind 25 に trace ID / span ID を載せる。
+  #             両端を Beyla が計測している必要があるが、今回は両方そうなので使える。
+  #   all     = headers,tcp の両方
+  #
+  # カーネルが 5.17 未満のホスト(WSL2 の既定カーネルなど)では headers 側が
+  # 効かないので、その場合は compose で BEYLA_BPF_CONTEXT_PROPAGATION=tcp に
+  # 落とす。scripts/check-host.sh が判定して教えてくれる。
+  context_propagation: "all"
+
+# README 5 の構成: トレースは Tempo へ OTLP で送る。
+# ポートが 4318 なので protocol は http/protobuf と推論される。
+otel_traces_export:
+  endpoint: http://tempo:4318
+  instrumentations: ["http", "sql"]
+
+# メトリクスは Prometheus に pull させる。
+prometheus_export:
+  port: 8999
+  path: /metrics
+
+metrics:
+  features:
+    - application              # RED メトリクス(README 2)
+    - application_span         # スパン由来のメトリクス
+    - application_service_graph
+    - application_runtime      # JVM のスレッド / GC など。仮想スレッド ON/OFF の比較に使える

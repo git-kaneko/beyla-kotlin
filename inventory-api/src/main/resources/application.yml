@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: inventory-api
+  threads:
+    # README 5 「アプリ側の決めごと」4: 環境変数 SPRING_THREADS_VIRTUAL_ENABLED で切り替える。
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:false}
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/shop}
+    username: ${SPRING_DATASOURCE_USERNAME:shop}
+    password: ${SPRING_DATASOURCE_PASSWORD:shop}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+
+server:
+  port: 8081
+  shutdown: graceful
+
+logging:
+  level:
+    root: INFO
+    com.example: INFO
+  pattern:
+    # Beyla は現時点でログに trace ID を入れない(README 3 / OBI issue #2284)。
+    # ログ側では「どのスレッドで動いたか」だけ残して、相関は Tempo 側で見る。
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{20} - %msg%n"

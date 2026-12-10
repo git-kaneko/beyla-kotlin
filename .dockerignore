@@ -1,0 +1,11 @@
+.git
+.gitignore
+**/build
+.gradle
+docs
+scripts
+load
+docker
+compose.yaml
+README.md
+results

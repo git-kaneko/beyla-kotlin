@@ -1,0 +1,130 @@
+{
+  "uid": "beyla-vthread",
+  "title": "仮想スレッドとトレース分断",
+  "tags": ["beyla", "virtual-threads"],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "type": "text",
+      "title": "読み方",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "mode": "markdown",
+        "content": "`POST /orders` は本来 **1 トレース 10 スパン**(order server → in queue / processing → inventory ×2 → SQL ×3)になる。\n\n仮想スレッド ON かつ並列呼び出しのとき、`applicationTaskExecutor` に渡した先の仮想スレッドへトレースコンテキストが載らず、**1 リクエストが 3 トレースに割れる**。\n\n- 下の「正常な入口トレース」= 根が `POST /orders` のトレース。リクエスト数と同じ数だけあるのが正しい\n- 下の「断片トレース」= 根が `GET /stock/*` や `GET /price/*` のトレース。**1 行でもあれば壊れている**\n\nclient スパンは本来かならず server スパンの子になる。それが根に出ているなら親を失ったということ。\n\n切り替えて試す:\n```\nVT=true  docker compose up -d --force-recreate --no-deps order-api inventory-api   # 壊れる\nVT=false docker compose up -d --force-recreate --no-deps order-api inventory-api   # 直る\n```\n切り替え後、Beyla の再 attach に 20 秒ほどかかる。\n\n**注意**: Tempo は検索に出るまで 1〜2 分かかる(ブロックを切るまで待つため)。叩いた直後にテーブルが空でも、少し待てば出てくる。時間範囲は `now-30m` のままにしておくのが楽。"
+      }
+    },
+    {
+      "type": "table",
+      "title": "✅ 正常な入口トレース — 根が POST /orders",
+      "description": "リクエスト 1 件につき 1 行あるのが正しい状態。",
+      "datasource": { "type": "tempo", "uid": "tempo" },
+      "gridPos": { "h": 11, "w": 12, "x": 0, "y": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{rootName=\"POST /orders\"}",
+          "tableType": "traces",
+          "limit": 20
+        }
+      ],
+      "options": { "showHeader": true }
+    },
+    {
+      "type": "table",
+      "title": "❌ 断片トレース — 根が client スパン",
+      "description": "1 行でもあれば、下流呼び出しが親を失っている。正常なら空。",
+      "datasource": { "type": "tempo", "uid": "tempo" },
+      "gridPos": { "h": 11, "w": 12, "x": 12, "y": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{rootName=~\"GET /stock.*|GET /price.*\"}",
+          "tableType": "traces",
+          "limit": 20
+        }
+      ],
+      "options": { "showHeader": true }
+    },
+    {
+      "type": "timeseries",
+      "title": "スパンは失われていない — span 名ごとの生成レート",
+      "description": "分断しても個々のスパンは出続ける。欠けるのは「親子関係」だけ。だからメトリクスだけ見ていても気づけない。",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 18 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true, "calcs": [] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name, span_name) (rate(traces_spanmetrics_calls_total{service_namespace=\"shop\"}[1m]))",
+          "legendFormat": "{{service_name}} · {{span_name}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "サービスグラフのエッジ",
+      "description": "order-api → inventory-api のエッジが出るか。incoming → inventory-api になっていると、呼び出し元を辿れていない。",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 18 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true, "calcs": [] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (client, server) (rate(traces_service_graph_request_total[1m]))",
+          "legendFormat": "{{client}} → {{server}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "JVM の platform スレッド数",
+      "description": "仮想スレッド ON ならここが増えない。切り替えが効いているかの裏取りに使う。",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 27 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true, "calcs": [] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (jvm_thread_count{service_namespace=\"shop\"})",
+          "legendFormat": "{{service_name}}"
+        }
+      ]
+    }
+  ]
+}

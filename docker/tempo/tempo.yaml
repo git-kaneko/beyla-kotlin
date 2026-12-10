@@ -1,0 +1,36 @@
+# 単一バイナリ構成。ローカル検証向けなので永続化は考えていない。
+#
+# metrics_generator(span metrics / service graphs)はあえて無効のまま。
+# README 5 の構成どおり、メトリクスは Beyla → Prometheus の経路だけにして
+# 同じ指標が 2 系統出てこないようにする。
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+  log_level: info
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+ingester:
+  # 検証中にすぐトレースを引けるよう、ブロックを短い間隔で切る。
+  max_block_duration: 1m
+  complete_block_timeout: 1m
+
+compactor:
+  compaction:
+    block_retention: 24h
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks

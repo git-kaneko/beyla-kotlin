@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Beyla の Prometheus エンドポイント。RED メトリクスはここから取る。
+  - job_name: beyla
+    # Beyla がプロセスごとに付ける instance / job ラベルを
+    # scraper 側で上書きしないようにする(Beyla 公式ドキュメントの注意書き)。
+    honor_labels: true
+    static_configs:
+      - targets: ['beyla:8999']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
