@@ -426,6 +426,49 @@ inside the container that forwards signals and reaps processes
 その場は `docker rm -f` で抜けられる。恒久対処として compose の beyla に
 `init: true` を入れた(tini を PID 1 に置いて zombie を reap させる)。
 
+### B-3e. macOS + Docker Desktop(実測、2026-12-10)
+
+README 8 未確認事項 1 への答え。**macOS でも動く。ただし tracefs のマウントが要る。**
+
+| 項目 | 内容 |
+| --- | --- |
+| 実行環境 | macOS 27.2.1(arm64)+ Docker Desktop 29.9.2 / Compose 5.6.1 |
+| カーネル(`docker run --rm alpine uname -r`) | 7.0.14-linuxkit |
+| `scripts/check-host.sh` | 5.17 以上、BTF あり、`security_socket_accept` あり、lockdown 無効 |
+| `scripts/step0-smoke.sh` | 成功(goblog に attach し、HTTP スパンが出た) |
+| アプリのトレース(VT=OFF + 並列、10 リクエスト) | 10/10 が期待どおりの形 |
+| VT=ON + 並列(5 リクエスト) | 0/15 が期待どおりの形。1 リクエストが 3 本に割れる。WSL2(B-2a)と同じ |
+
+#### つまずいた点: tracefs がなく、コンテキスト伝播が無効になる
+
+`compose.yaml` のままだと、Beyla の起動ログに次が出た。
+
+```
+level=WARN msg="kernel misreports ioctl(FIONREAD) for sockets in a sockhash (kernel commit 929e30f93125, present in 6.6.128+, 6.12.75+, 6.18.14+ and 6.19+); enabling BPF compensation for tracked sockets" component=tpinjector
+level=ERROR msg="context propagation is disabled: the BPF compensation is ineffective (attach failed or blocked?). ..." component=tpinjector
+```
+
+Docker Desktop の VM は `/sys/kernel/tracing` に tracefs をマウントしていない
+(`docker run --rm -v /sys/kernel/tracing:/t alpine ls /t` が空)。
+`compose.mac.yaml` で tracefs をボリュームとして beyla にマウントしたところ、
+`FIONREAD compensation verified` が出て伝播が有効になった。
+
+なお、伝播が無効の状態でも 5/5 のトレースが期待どおりの形で繋がった。
+同じホスト上の 2 サービスなので、Beyla が接続情報だけで親子を対応付けているためと推測される。
+条件を WSL2 とそろえるため、計測は伝播を有効にした状態で行う。
+
+#### つまずいた点: Tempo の検索に出る時間が限られる
+
+1 リクエストを送って Tempo の `/api/search` を 5 秒おきに叩くと、
+**送ってから約 35 秒で検索に出始め、約 70 秒で出なくなった**。
+検索範囲を 5 秒に絞った場合は、その間も 0 件だった。
+
+`/status/config` を見ると、ingester の `complete_block_timeout` が 1m(`docker/tempo/tempo.yaml` で設定)、
+検索で backend を見るのは `query_backend_after: 15m` より古いデータだけだった。
+1 分を過ぎたデータは ingester から消え、15 分たつまで backend 側でも検索されない、という隙間ができていると推測される。
+`scripts/step1-2-trace.sh` が 0 件を報告するのもこれで説明がつく(15 秒待ち + 数秒の検索範囲)。
+tempo.yaml は WSL2 と共通なので、WSL2 でも同じことが起きていると推測される。未修正。
+
 ### B-4. Beyla の起動ログ(README 7 記録事項 4)
 
 Java エージェントの注入に成功したかの判断材料。

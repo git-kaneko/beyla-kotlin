@@ -13,6 +13,26 @@ README の設計をそのまま動かすための手順。
 cp .env.example .env
 ```
 
+### macOS + Docker Desktop の場合
+
+WSL2(Linux)用の構成はそのままにして、macOS では `compose.mac.yaml` を重ねる。
+`.env` に次の 2 行を入れる(`.env` がない状態でスクリプトを流すと `scripts/lib.sh` が自動で入れる)。
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.mac.yaml   # tracefs をマウントする
+RESULTS_DIR=results/mac                      # WSL2 の results/ と分けて残す
+```
+
+| 違い | 内容 |
+| --- | --- |
+| tracefs | Docker Desktop の VM は `/sys/kernel/tracing` に tracefs をマウントしていない。そのままだと Beyla が FIONREAD の補償を付けられず、コンテキスト伝播が無効になる。`compose.mac.yaml` が tracefs をボリュームとしてマウントする |
+| 計測結果 | `RESULTS_DIR` で `results/mac/` に出す |
+| ポート | ホストの 9090 が埋まっているときは `.env` に `PROMETHEUS_PORT=19090` などを足す |
+| シェル | macOS の bash 3.2 と BSD の grep / sed で動くようにしてある |
+
+2026-12-10 に macOS 27.2.1(arm64)+ Docker Desktop 29.9.2(VM カーネル 7.0.14-linuxkit)で、
+`check-host.sh` と `step0-smoke.sh` が通り、アプリのトレースが繋がることを確かめた。
+
 ---
 
 ## 手順 0: ホストと Beyla の下調べ
@@ -344,6 +364,17 @@ docker compose logs beyla | grep "instrumenting process"
   BEYLA_TRACE_PRINTER=text docker compose up -d --force-recreate beyla
   docker compose logs -f beyla
   ```
+
+### Beyla のログに "context propagation is disabled" が出る
+
+```
+level=ERROR msg="context propagation is disabled: the BPF compensation is ineffective (attach failed or blocked?). ..." component=tpinjector
+```
+
+カーネルの FIONREAD のバグ(6.6.128+ / 6.12.75+ / 6.18.14+ / 6.19+)を補う BPF が付けられず、
+Beyla が伝播を止めている。macOS + Docker Desktop では `/sys/kernel/tracing` が空なのが原因だった。
+`.env` に `COMPOSE_FILE=compose.yaml:compose.mac.yaml` を入れて Beyla を作り直し、
+ログに `FIONREAD compensation verified` が出ればよい。`scripts/check-host.sh` の「tracefs」でも判定できる。
 
 ### サービス名が両方とも `java` になる
 
