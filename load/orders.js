@@ -6,7 +6,7 @@
 // という README 6 の注記を踏まえて、同時実行数を上げて叩く。
 
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 
 const TARGET = __ENV.TARGET || 'http://localhost:8080';
 const SKUS = ['SKU-001', 'SKU-002', 'SKU-003'];
@@ -34,4 +34,6 @@ export default function () {
     { headers: { 'Content-Type': 'application/json' }, tags: { name: 'POST /orders' } },
   );
   check(res, { 'created': (r) => r.status === 201 });
+  const pause = Number(__ENV.K6_SLEEP || 0);
+  if (pause > 0) sleep(pause);
 }

@@ -24,6 +24,7 @@ spring:
 app:
   inventory-base-url: ${APP_INVENTORY_BASE_URL:http://localhost:8081}
   parallel-calls: ${APP_PARALLEL_CALLS:true}
+  executor-mode: ${APP_EXECUTOR_MODE:spring-default}
   worker-pool-size: ${APP_WORKER_POOL_SIZE:64}
 
 server:

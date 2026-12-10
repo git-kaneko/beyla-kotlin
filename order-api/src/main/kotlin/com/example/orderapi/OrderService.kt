@@ -20,15 +20,24 @@ class OrderService(
      * SimpleAsyncTaskExecutor、false のときは ThreadPoolTaskExecutor になる。
      * つまりこの 1 本の切り替えで、並列呼び出し側のスレッドモデルも一緒に変わる。
      */
-    @param:Qualifier("applicationTaskExecutor") private val executor: AsyncTaskExecutor,
+    @param:Qualifier("applicationTaskExecutor") applicationTaskExecutor: AsyncTaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val executor = fetchExecutor(props, applicationTaskExecutor)
 
     fun create(request: CreateOrderRequest): OrderResponse {
         logThread("POST /orders", request.sku)
+        val carriers = mutableListOf(currentCarrier())
 
         val (stock, price) =
-            if (props.parallelCalls) fetchInParallel(request.sku) else fetchSequentially(request.sku)
+            if (props.parallelCalls) {
+                fetchInParallel(request.sku)
+            } else {
+                val stock = inventory.stock(request.sku)
+                carriers += currentCarrier()
+                stock to inventory.price(request.sku)
+            }
+        carriers += currentCarrier()
 
         require(stock.quantity >= request.quantity) {
             "not enough stock for ${request.sku}: have ${stock.quantity}, want ${request.quantity}"
@@ -44,6 +53,8 @@ class OrderService(
             createdAt = OffsetDateTime.now(),
         )
         repository.insert(order)
+        carriers += currentCarrier()
+        logCarriers(carriers)
         return order
     }
 
@@ -64,9 +75,16 @@ class OrderService(
         }
     }
 
-    /** 切り分け用。リクエストスレッドのまま直列に呼ぶ(app.parallel-calls=false)。 */
-    private fun fetchSequentially(sku: String): Pair<StockResponse, PriceResponse> =
-        inventory.stock(sku) to inventory.price(sku)
+    private fun currentCarrier(): String = Thread.currentThread().toString().substringAfter('@', "-")
+
+    private fun logCarriers(carriers: List<String>) {
+        log.info(
+            "carrier virtual={} switched={} path={}",
+            Thread.currentThread().isVirtual,
+            carriers.distinct().size > 1,
+            carriers.joinToString(">"),
+        )
+    }
 
     private fun logThread(op: String, detail: String) {
         val t = Thread.currentThread()

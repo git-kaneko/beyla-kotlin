@@ -32,6 +32,7 @@ services:
       # README 5 「アプリ側の決めごと」4
       SPRING_THREADS_VIRTUAL_ENABLED: "${VT:-false}"
       APP_PARALLEL_CALLS: "${PARALLEL_CALLS:-true}"
+      APP_EXECUTOR_MODE: "${EXECUTOR_MODE:-spring-default}"
       APP_INVENTORY_BASE_URL: "http://inventory-api:8081"
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/shop"
       SPRING_DATASOURCE_USERNAME: shop
@@ -123,6 +124,7 @@ services:
       BEYLA_TRACE_PRINTER: "${BEYLA_TRACE_PRINTER:-disabled}"
       BEYLA_BPF_CONTEXT_PROPAGATION: "${CONTEXT_PROPAGATION:-all}"
       BEYLA_LOG_LEVEL: "${BEYLA_LOG_LEVEL:-info}"
+      BEYLA_JAVAAGENT_ENABLED: "${JAVAAGENT:-true}"
     depends_on:
       tempo:
         condition: service_started

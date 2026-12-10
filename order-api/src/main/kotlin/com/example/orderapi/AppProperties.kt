@@ -28,4 +28,13 @@ data class AppProperties(
 
     /** /orders の並列呼び出しに使うワーカー数(仮想スレッド OFF のときのみ効く)。 */
     val workerPoolSize: Int = 64,
+
+    val executorMode: ExecutorMode = ExecutorMode.SPRING_DEFAULT,
 )
+
+enum class ExecutorMode {
+    SPRING_DEFAULT,
+    JDK_VT_PER_TASK,
+    PLATFORM_PER_TASK,
+    FIXED_POOL,
+}
