@@ -235,6 +235,21 @@ scripts/step3-load.sh
 
 ---
 
+## 組み合わせをまとめて測る(`scripts/matrix.sh`)
+
+VT、呼び出し方、Executor、Java エージェントの組み合わせを 1 セルずつ入れ替えて測る。
+リクエスト数は order-api のログ(`carrier ...` の行)から数え、ウォームアップは集計の時間窓に入れない。
+
+```bash
+scripts/matrix.sh                                   # 2×2 + 切り分け 3 セル(curl で各 30 件)
+OUT=control scripts/matrix.sh on:seq:spring-default:noagent   # セルを指定する
+LOAD=k6 OUT=load scripts/matrix.sh on:seq:spring-default:agent on:seq:spring-default:noagent
+```
+
+セルは `<vt>:<calls>:<executor>:<agent>` で書く(on|off : seq|par : spring-default|jdk-vt-per-task|platform-per-task|fixed-pool : agent|noagent)。
+結果は `$RESULTS_DIR/$OUT/`(macOS なら `results/mac/matrix/`)に、セルごとの JSON と carrier のログ、`summary.md` が残る。
+`noagent` のセルは Beyla を `BEYLA_JAVAAGENT_ENABLED=false` で入れ替える。最後にエージェントありへ戻す。
+
 ## Grafana で見る
 
 http://localhost:3000 (匿名で Admin。ログイン不要)

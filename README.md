@@ -254,10 +254,11 @@ beyla:
 上の「3. 🧵 仮想スレッドの問題」への答えとしては、
 
 - 仮想スレッド**そのもの**は問題ない。リクエストスレッドが仮想スレッドでも直列なら 100% 繋がる。
-  `VirtualThread.mount()` / `unmount()` の載せ替え問題は 3.46.0 では直っているとみられる
-- 壊れるのは `applicationTaskExecutor` 経由で**別の仮想スレッド**に処理を渡したとき。
-  新しい仮想スレッドにトレースコンテキストが載らず、`POST /orders` が 3 つのトレースに割れる
-- 同じ並列呼び出しでも仮想スレッド OFF(`ThreadPoolTaskExecutor`)なら繋がる
+  `VirtualThread.mount()` / `unmount()` の載せ替え問題は 3.46.0 では直っている。
+  負荷をかけて 98% のリクエストで carrier が変わっても 99.9% 繋がり、Java エージェントを切ると 20% に落ちた(2026-12-10、FINDINGS B-2c)
+- 壊れるのは**仮想スレッドから**別のスレッドに処理を渡したとき。`POST /orders` が 3 つのトレースに割れる。
+  渡し先がプラットフォームスレッドのプールでも、JDK 標準の `newVirtualThreadPerTaskExecutor()` でも切れる(2026-12-10、FINDINGS B-2b)
+- 仮想スレッド OFF なら、`ThreadPoolTaskExecutor` でもスレッドを毎回作る `SimpleAsyncTaskExecutor` でも繋がる
 
 つまり「6. 検証手順」の手順 3 を待たずに、単発リクエストの時点で差が出た。
 「単発では carrier の載せ替えが起きにくく差が出ない」という予想は、
