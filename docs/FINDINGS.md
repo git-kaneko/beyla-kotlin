@@ -329,6 +329,44 @@ B-2b の「なぜ元が仮想スレッドだと切れるのか」の答えと、
    B-2b で 0/30 だった 3 セルがすべて 30/30 になった。k6 の負荷でも VT=ON + 並列が 4,801/4,801 だった
 3. **B-2c の「未確認」の 8 スパン。** 欠けている 2 本は `in queue` / `processing` のスパンだった。負荷時はこの 2 本が付かないトレースが多い
 
+### B-2e. Grafana(TraceQL)で断片を見つける(実測、2026-12-11、Tempo 2.10.10)
+
+`client_rooted_traces`(根が client スパンのトレース)を、スクリプトではなく TraceQL で数えられるかを確かめた。
+壊れた窓は k6-base の VT=ON + 並列(2026-12-11 00:49:00 からの 1 秒)、正常な窓は k6-fix の VT=ON + 並列(01:12:00 からの 10 秒)。
+
+| クエリ | 壊れた窓 | 正常な窓 | ドキュメント |
+| --- | ---: | ---: | --- |
+| `{ span:kind = client && nestedSetParent < 0 }` | 490 | 0 | 載っていない |
+| `{ trace:rootService = "order-api" && trace:rootName != "POST /orders" }` | 490 | 0 | 載っている |
+| `{ span:parentID = "" && span:kind = client }` | 0 | 0 | `span:parentID` は載っている |
+
+- 1 本目は根のスパンを `nestedSetParent < 0` で選ぶ。アプリによらず使えるが、`nestedSetParent` は
+  [Construct a TraceQL query](https://grafana.com/docs/tempo/latest/traceql/construct-traceql-queries/) の intrinsic の表に載っていない
+- 2 本目は `trace:rootService` / `trace:rootName` を使う。どちらも同じページの表に載っている。ただし入口のスパン名をアプリごとに書く必要がある
+- 3 本目は根のスパンを選べなかった
+- 壊れた窓の 490 件の根は `GET /stock/*` と `GET /price/*`。同じ窓の `{ span:kind = server && nestedSetParent < 0 }` は 246 件で、ほぼ 2:1 になる(1 リクエストが 3 本に割れるため)
+
+### B-2f. 計測直後の集計の取りこぼしは、イメージによらない(実測、2026-12-11)
+
+作業ログ(2026-12-10)7 節の 3 で、`matrix.sh` の `--settle` が Tempo の検索に出そろう前に止まることが分かっていた。
+これが修正版のイメージのせいではないかを、k6 の VT=ON + 直列(OFF + 直列も 1 回)で確かめた。
+
+| イメージ | 構成 | リクエスト | 計測直後に数えたトレース | 後から数え直したトレース |
+| --- | --- | ---: | ---: | ---: |
+| `grafana/beyla:3.46.0` | VT=ON + 直列 | 4,871 | 4,871 | — |
+| `local-base` | VT=ON + 直列 | 4,582 | 4,582 | — |
+| `local-vtfix` | VT=ON + 直列 | 4,415 | 3,960 | 4,415 |
+| `local-vtfix` | VT=OFF + 直列 | 4,852 | 4,378 | 4,852 |
+
+- 修正版では 3 回続けて約 1 割が足りなかった。ただし VT=OFF でも足りず、修正したコードはプラットフォームスレッドでは動きが変わらない
+- 足りなかった窓を後から数え直すと、リクエストと同じ数がそろっていた。1 秒ごとに数えても、アプリのログの件数と Tempo の件数は一致した
+- Beyla の RED メトリクス(`http_server_request_duration_seconds_count`)も、アプリのログと同じ 5,057 件だった。Beyla はすべて捉えている
+- 以上から、足りなかったのは集計のタイミングのせいで、修正版のせいではない。
+  修正版のときだけ足りなかった理由は分かっていない。前日の未修正版(k6-base の直列)でも足りなかったので、偶然と推測される
+- 修正版の VT=ON + 並列も k6 でもう 1 回測った(`k6-fix-rerun`)。計測直後は 4,391 本だったが、数え直すと 4,686 リクエストに対して 4,686 本、期待どおりの形が 4,682 本だった
+- 生データは `results/mac/vtfix/gap-3.46.0/`、`gap-local-base/`、`gap-local-vtfix/`、`k6-fix-rerun/`(数え直しは `recount/`)。
+  `matrix.sh` の集計を直すまで、k6 の結果は後から数え直した値を使う
+
 ### B-2. 手順 3 の数字(README 7 記録事項 2)
 
 **B-2c の負荷の表に置き換えた(2026-12-10)。**
