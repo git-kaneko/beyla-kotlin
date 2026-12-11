@@ -1,0 +1,44 @@
+{
+  "tempo": "http://localhost:3200",
+  "window": {
+    "start": "2026-12-11 00:33:59",
+    "end": "2026-12-11 00:34:08",
+    "seconds": 9
+  },
+  "traces": 30,
+  "total_spans": 300,
+  "orphan_spans": 0,
+  "orphan_span_ratio": 0.0,
+  "multi_root_traces": 0,
+  "multi_root_ratio": 0.0,
+  "client_rooted_traces": 0,
+  "client_rooted_ratio": 0.0,
+  "entrypoint_traces": 30,
+  "zero_root_traces": 0,
+  "detached_traces": 0,
+  "detached_ratio": 0.0,
+  "well_formed_traces": 30,
+  "well_formed_ratio": 1.0,
+  "spans_by_service": {
+    "order-api": 180,
+    "inventory-api": 120
+  },
+  "orphans_by_service": {},
+  "spans_per_trace_histogram": {
+    "10": 30
+  },
+  "root_span_names": {
+    "order-api · POST /orders": 30
+  },
+  "label": "on:seq:spring-default:agent",
+  "cell": {
+    "vt": "on",
+    "calls": "seq",
+    "executor": "spring-default",
+    "agent": "agent"
+  },
+  "load": "curl",
+  "requests": 30,
+  "carrier_switched": 0,
+  "java_agent_injections": 2
+}

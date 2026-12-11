@@ -1,0 +1,358 @@
+diff --git a/bpf/generictracer/java_tls.c b/bpf/generictracer/java_tls.c
+index 621c490..69e82a1 100644
+--- a/bpf/generictracer/java_tls.c
++++ b/bpf/generictracer/java_tls.c
+@@ -298,6 +298,7 @@ int BPF_KPROBE_GUARDED(obi_kprobe_sys_ioctl) {
+         pid_key_t parent = child;
+         const u32 parent_tid = tid_from_pid_tgid(parent_id);
+         parent.tid = parent_tid;
++        const u8 child_is_vt = java_vt_translate_tid(&child);
+ 
+         if (parent.tid == child.tid) {
+             bpf_dbg_printk("self referencing thread=%d, not recording", child.tid);
+@@ -312,10 +313,12 @@ int BPF_KPROBE_GUARDED(obi_kprobe_sys_ioctl) {
+         trace_key_t t_key = {.p_key = parent, .extra_id = extra_runtime_id_with_task_id(parent_id)};
+         tp_info_pid_t *server_tp = find_parent_java_trace(&t_key, NULL);
+ 
+-        if (server_tp && server_tp->valid) {
+-            obi_ctx__set(id, &server_tp->tp);
+-        } else {
+-            obi_ctx__del(id);
++        if (!child_is_vt) {
++            if (server_tp && server_tp->valid) {
++                obi_ctx__set(id, &server_tp->tp);
++            } else {
++                obi_ctx__del(id);
++            }
+         }
+ 
+         return 0;
+diff --git a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/ebpf/ThreadInfo.java b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/ebpf/ThreadInfo.java
+index 2391ca4..4f047e6 100644
+--- a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/ebpf/ThreadInfo.java
++++ b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/ebpf/ThreadInfo.java
+@@ -20,6 +20,15 @@ public class ThreadInfo {
+     return nativeTid.get();
+   }
+ 
++  private static final long VT_TID_FLAG = 0x80000000L;
++
++  public static long taskThreadId() {
++    if (onVirtualThread()) {
++      return VT_TID_FLAG | (Thread.currentThread().getId() & (VT_TID_FLAG - 1));
++    }
++    return currentTid();
++  }
++
+   public static int writeThreadContext(NativeMemory mem, int off, long parentId) {
+     mem.setLong(off, parentId);
+     off += Long.BYTES;
+@@ -57,8 +66,8 @@ public class ThreadInfo {
+     return task != null && task.getClass().getName().startsWith("java.lang.VirtualThread");
+   }
+ 
+-  public static boolean loomTaskOrVirtualThread(Object task) {
+-    return onVirtualThread() || loomTask(task);
++  public static boolean skipTask(Object task) {
++    return loomTask(task);
+   }
+ 
+   // Preallocated buffers for the VT mount/unmount emits. Everything on the
+diff --git a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/CallableInst.java b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/CallableInst.java
+index 4243614..17e387d 100644
+--- a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/CallableInst.java
++++ b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/CallableInst.java
+@@ -45,13 +45,13 @@ public class CallableInst {
+     @Advice.OnMethodEnter(suppress = Throwable.class)
+     public static long enter(@Advice.This Callable<?> task) {
+       // see RunnableInst, same reasoning
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      if (ThreadInfo.skipTask(task)) {
+         return SSLStorage.NO_JDK_HTTP_CLIENT_CONTEXT;
+       }
+       long previousContext = SSLStorage.enterJdkHttpClientTask(task);
+       Long parentId = SSLStorage.parentThreadId(task);
+       if (parentId != null) {
+-        long threadId = ThreadInfo.currentTid();
++        long threadId = ThreadInfo.taskThreadId();
+         if (SSLStorage.bootDebugOn().equals(true)) {
+           System.err.println(
+               "[CallableAdvice] task = "
+@@ -62,7 +62,7 @@ public class CallableInst {
+                   + threadId);
+         }
+         if (parentId != threadId) {
+-          ThreadInfo.sendTaskParentThreadContext(parentId);
++          ThreadInfo.sendParentThreadContext(parentId);
+         }
+       }
+       SSLStorage.finishTask(task);
+diff --git a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaExecutorInst.java b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaExecutorInst.java
+index 81eeeb4..8b85a15 100644
+--- a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaExecutorInst.java
++++ b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaExecutorInst.java
+@@ -107,15 +107,16 @@ public class JavaExecutorInst {
+       // Loom re-submits the SAME per-VT runContinuation lambda on every
+       // unpark, from platform threads; tracking it turns the relay emit
+       // below into a java_tasks poisoner for carrier tids. Skip Loom
+-      // internals and submissions made from virtual threads entirely.
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      // internals; user tasks submitted from a virtual thread are tracked
++      // under the VT's logical id (ThreadInfo.taskThreadId).
++      if (ThreadInfo.skipTask(task)) {
+         return;
+       }
+       task = SSLStorage.wrapJdkHttpClientTask(task);
+       if (SSLStorage.isJdkHttpClientTask(task)) {
+         return;
+       }
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       if (SSLStorage.isUnscopedJdkHttpClientSelectorThread()) {
+         return;
+       }
+@@ -131,7 +132,7 @@ public class JavaExecutorInst {
+                   + threadId);
+         }
+         if (parentId != threadId) {
+-          ThreadInfo.sendTaskParentThreadContext(parentId);
++          ThreadInfo.sendParentThreadContext(parentId);
+         }
+       }
+ 
+@@ -163,7 +164,7 @@ public class JavaExecutorInst {
+     public static void enterJobSubmit(
+         @Advice.Argument(0) ForkJoinTask<?> task, @Advice.Origin String method) {
+       // see SetExecuteRunnableStateAdvice, same reasoning
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      if (ThreadInfo.skipTask(task)) {
+         return;
+       }
+       if (SSLStorage.bootDebugOn().equals(true)) {
+@@ -173,7 +174,7 @@ public class JavaExecutorInst {
+                 + ") enter jobSubmit task = "
+                 + task.hashCode());
+       }
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       SSLStorage.trackTask(threadId, task);
+     }
+ 
+@@ -190,17 +191,15 @@ public class JavaExecutorInst {
+   public static class SetSubmitRunnableStateAdvice {
+     @Advice.OnMethodEnter(suppress = Throwable.class)
+     public static void enterJobSubmit(@Advice.Argument(value = 0, readOnly = false) Runnable task) {
+-      // see SetExecuteRunnableStateAdvice, same reasoning; onVirtualThread
+-      // also covers the timed-park timeout lambda that a parking VT
+-      // schedules on the unparker.
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      // see SetExecuteRunnableStateAdvice, same reasoning
++      if (ThreadInfo.skipTask(task)) {
+         return;
+       }
+       if (SSLStorage.bootDebugOn().equals(true)) {
+         System.err.println(
+             "[SetSubmitRunnableStateAdvice] enter jobSubmit task = " + task.hashCode());
+       }
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       SSLStorage.trackTask(threadId, task);
+     }
+ 
+@@ -221,10 +220,10 @@ public class JavaExecutorInst {
+     public static void enterJobSubmit(
+         @Advice.Argument(0) Callable<?> task, @Advice.Origin String method) {
+       // see SetExecuteRunnableStateAdvice, same reasoning
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      if (ThreadInfo.skipTask(task)) {
+         return;
+       }
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       Long parentId = SSLStorage.parentThreadId(task);
+       if (SSLStorage.bootDebugOn().equals(true)) {
+         System.err.println(
+@@ -236,7 +235,7 @@ public class JavaExecutorInst {
+                 + threadId);
+       }
+       if (parentId != null && parentId != threadId) {
+-        ThreadInfo.sendTaskParentThreadContext(parentId);
++        ThreadInfo.sendParentThreadContext(parentId);
+       }
+       if (SSLStorage.bootDebugOn().equals(true)) {
+         System.err.println(
+@@ -255,8 +254,8 @@ public class JavaExecutorInst {
+       }
+ 
+       try {
+-        if (future != null && !ThreadInfo.loomTaskOrVirtualThread(task)) {
+-          long threadId = ThreadInfo.currentTid();
++        if (future != null && !ThreadInfo.skipTask(task)) {
++          long threadId = ThreadInfo.taskThreadId();
+           SSLStorage.trackTask(threadId, future);
+           if (SSLStorage.bootDebugOn().equals(true)) {
+             System.err.println(
+@@ -279,7 +278,7 @@ public class JavaExecutorInst {
+     @Advice.OnMethodEnter(suppress = Throwable.class)
+     public static Collection<?> submitEnter(
+         @Advice.Argument(0) Collection<? extends Callable<?>> tasks) {
+-      if (tasks == null || ThreadInfo.onVirtualThread()) {
++      if (tasks == null) {
+         return Collections.emptyList();
+       }
+ 
+@@ -289,7 +288,7 @@ public class JavaExecutorInst {
+                 + tasks.hashCode());
+       }
+ 
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       for (Callable<?> task : tasks) {
+         SSLStorage.trackTask(threadId, task);
+       }
+diff --git a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaForkJoinTaskInst.java b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaForkJoinTaskInst.java
+index 6a3f6d6..64e5fb6 100644
+--- a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaForkJoinTaskInst.java
++++ b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/JavaForkJoinTaskInst.java
+@@ -50,10 +50,10 @@ public class JavaForkJoinTaskInst {
+     @Advice.OnMethodEnter(suppress = Throwable.class)
+     public static void enterJobSubmit(@Advice.This ForkJoinTask<?> task) {
+       // see RunnableInst, same reasoning
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      if (ThreadInfo.skipTask(task)) {
+         return;
+       }
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       SSLStorage.trackTask(threadId, task);
+       if (SSLStorage.bootDebugOn().equals(true)) {
+         System.err.println("[ForkAdvice] " + threadId + "fork task = " + task.hashCode());
+@@ -75,12 +75,12 @@ public class JavaForkJoinTaskInst {
+     public static long enterJobSubmit(
+         @Advice.This ForkJoinTask<?> task, @Advice.Origin String method) {
+       // see RunnableInst, same reasoning
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      if (ThreadInfo.skipTask(task)) {
+         return SSLStorage.NO_JDK_HTTP_CLIENT_CONTEXT;
+       }
+       long previousContext = SSLStorage.enterJdkHttpClientTask(task);
+       Long parentId = SSLStorage.parentThreadId(task);
+-      long threadId = ThreadInfo.currentTid();
++      long threadId = ThreadInfo.taskThreadId();
+       if (SSLStorage.bootDebugOn().equals(true)) {
+         System.err.println(
+             "[ForkJoinTaskAdvice] ("
+@@ -93,7 +93,7 @@ public class JavaForkJoinTaskInst {
+                 + threadId);
+       }
+       if (parentId != null && parentId != threadId) {
+-        ThreadInfo.sendTaskParentThreadContext(parentId);
++        ThreadInfo.sendParentThreadContext(parentId);
+       }
+       SSLStorage.finishTask(task);
+       return previousContext;
+diff --git a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/RunnableInst.java b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/RunnableInst.java
+index 1e4a6a2..f654c52 100644
+--- a/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/RunnableInst.java
++++ b/pkg/internal/java/agent/src/main/java/io/opentelemetry/obi/java/instrumentations/RunnableInst.java
+@@ -33,16 +33,16 @@ public class RunnableInst {
+   public static final class RunnableAdvice {
+     @Advice.OnMethodEnter(suppress = Throwable.class)
+     public static long enter(@Advice.This Runnable task) {
+-      // VT correlation is handled by the VirtualThread.mount hook; the
+-      // tracked parent here would be the dispatcher's tid (e.g. Tomcat
+-      // Poller), which poisons java_tasks under virtual threads.
+-      if (ThreadInfo.loomTaskOrVirtualThread(task)) {
++      // On a virtual thread the eBPF side keys the parent edge by the VT's
++      // logical id rather than the carrier tid, so it cannot poison
++      // java_tasks for whatever runs on the carrier next.
++      if (ThreadInfo.skipTask(task)) {
+         return SSLStorage.NO_JDK_HTTP_CLIENT_CONTEXT;
+       }
+       long previousContext = SSLStorage.enterJdkHttpClientTask(task);
+       Long parentId = SSLStorage.parentThreadId(task);
+       if (parentId != null) {
+-        long threadId = ThreadInfo.currentTid();
++        long threadId = ThreadInfo.taskThreadId();
+         if (SSLStorage.bootDebugOn().equals(true)) {
+           System.err.println(
+               "[RunnableAdvice] task = "
+@@ -53,7 +53,7 @@ public class RunnableInst {
+                   + threadId);
+         }
+         if (parentId != threadId) {
+-          ThreadInfo.sendTaskParentThreadContext(parentId);
++          ThreadInfo.sendParentThreadContext(parentId);
+         }
+       }
+       SSLStorage.finishTask(task);
+diff --git a/pkg/internal/java/agent/src/test/java/io/opentelemetry/obi/java/ebpf/ThreadInfoTest.java b/pkg/internal/java/agent/src/test/java/io/opentelemetry/obi/java/ebpf/ThreadInfoTest.java
+new file mode 100644
+index 0000000..7c12649
+--- /dev/null
++++ b/pkg/internal/java/agent/src/test/java/io/opentelemetry/obi/java/ebpf/ThreadInfoTest.java
+@@ -0,0 +1,64 @@
++/*
++ * Copyright The OpenTelemetry Authors
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package io.opentelemetry.obi.java.ebpf;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.junit.jupiter.api.Assumptions.assumeTrue;
++
++import java.lang.reflect.Method;
++import java.util.concurrent.atomic.AtomicBoolean;
++import java.util.concurrent.atomic.AtomicLong;
++import org.junit.jupiter.api.Test;
++
++class ThreadInfoTest {
++
++  private static Thread startVirtualThread(Runnable task) throws Exception {
++    Method start;
++    try {
++      start = Thread.class.getMethod("startVirtualThread", Runnable.class);
++    } catch (NoSuchMethodException e) {
++      assumeTrue(false, "virtual threads need JDK 21+");
++      return null;
++    }
++    return (Thread) start.invoke(null, task);
++  }
++
++  @Test
++  void taskThreadIdOnVirtualThreadIsSyntheticVirtualThreadId() throws Exception {
++    AtomicLong vtId = new AtomicLong();
++    AtomicLong taskThreadId = new AtomicLong();
++
++    Thread vt =
++        startVirtualThread(
++            () -> {
++              vtId.set(Thread.currentThread().getId());
++              taskThreadId.set(ThreadInfo.taskThreadId());
++            });
++    vt.join();
++
++    assertEquals(0x80000000L | (vtId.get() & 0x7fffffffL), taskThreadId.get());
++  }
++
++  @Test
++  void userTaskOnVirtualThreadIsTracked() throws Exception {
++    Runnable userTask = () -> {};
++    AtomicBoolean skipped = new AtomicBoolean(true);
++
++    startVirtualThread(() -> skipped.set(ThreadInfo.skipTask(userTask))).join();
++
++    assertFalse(skipped.get());
++  }
++
++  @Test
++  void loomInternalTaskIsSkipped() throws Exception {
++    Thread loomInternal = startVirtualThread(() -> {});
++    loomInternal.join();
++
++    assertTrue(ThreadInfo.skipTask(loomInternal));
++  }
++}
