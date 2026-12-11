@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
@@ -20,9 +21,17 @@ class OrderController(private val service: OrderService, private val props: AppP
      */
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(@RequestBody request: CreateOrderRequest): OrderResponse =
+    fun create(
+        @RequestBody request: CreateOrderRequest,
+        @RequestHeader("X-Calls", required = false) calls: String?,
+    ): OrderResponse =
         try {
-            service.create(request)
+            val parallel = when (calls) {
+                "par" -> true
+                "seq" -> false
+                else -> props.parallelCalls
+            }
+            service.create(request, parallel)
         } catch (e: IllegalArgumentException) {
             throw ResponseStatusException(HttpStatus.CONFLICT, e.message)
         }

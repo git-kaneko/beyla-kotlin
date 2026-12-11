@@ -25,12 +25,12 @@ class OrderService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val executor = fetchExecutor(props, applicationTaskExecutor)
 
-    fun create(request: CreateOrderRequest): OrderResponse {
+    fun create(request: CreateOrderRequest, parallel: Boolean = props.parallelCalls): OrderResponse {
         logThread("POST /orders", request.sku)
         val carriers = mutableListOf(currentCarrier())
 
         val (stock, price) =
-            if (props.parallelCalls) {
+            if (parallel) {
                 fetchInParallel(request.sku)
             } else {
                 val stock = inventory.stock(request.sku)
@@ -54,7 +54,7 @@ class OrderService(
         )
         repository.insert(order)
         carriers += currentCarrier()
-        logCarriers(carriers)
+        logCarriers(carriers, parallel)
         return order
     }
 
@@ -77,10 +77,11 @@ class OrderService(
 
     private fun currentCarrier(): String = Thread.currentThread().toString().substringAfter('@', "-")
 
-    private fun logCarriers(carriers: List<String>) {
+    private fun logCarriers(carriers: List<String>, parallel: Boolean) {
         log.info(
-            "carrier virtual={} switched={} path={}",
+            "carrier virtual={} calls={} switched={} path={}",
             Thread.currentThread().isVirtual,
+            if (parallel) "par" else "seq",
             carriers.distinct().size > 1,
             carriers.joinToString(">"),
         )

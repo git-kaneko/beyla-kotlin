@@ -8,7 +8,7 @@
 #
 # セルの書式: <vt>:<calls>:<executor>:<agent>
 #   vt       on | off
-#   calls    seq | par
+#   calls    seq | par | mix(k6 のみ。リクエストごとに X-Calls: par / seq を半々で送る)
 #   executor spring-default | jdk-vt-per-task | platform-per-task | fixed-pool
 #   agent    agent | noagent
 #
@@ -79,7 +79,7 @@ send_curl() {
 
 send_k6() {
   local vus=$1 duration=$2
-  docker compose --profile load run --rm -e "K6_VUS=${vus}" -e "K6_DURATION=${duration}" -e "K6_SLEEP=${K6_SLEEP}" k6
+  docker compose --profile load run --rm -e "K6_VUS=${vus}" -e "K6_DURATION=${duration}" -e "K6_SLEEP=${K6_SLEEP}" -e "K6_CALLS=${K6_CALLS:-}" k6
 }
 
 run_cell() {
@@ -87,7 +87,8 @@ run_cell() {
   IFS=: read -r vt par exec agent <<<"$cell"
   local vt_b par_b agent_b
   case "$vt" in on) vt_b=true ;; off) vt_b=false ;; *) echo "vt が不正: $cell" >&2; return 2 ;; esac
-  case "$par" in par) par_b=true ;; seq) par_b=false ;; *) echo "calls が不正: $cell" >&2; return 2 ;; esac
+  K6_CALLS=""
+  case "$par" in par) par_b=true ;; seq) par_b=false ;; mix) par_b=true; K6_CALLS=mix ;; *) echo "calls が不正: $cell" >&2; return 2 ;; esac
   case "$agent" in agent) agent_b=true ;; noagent) agent_b=false ;; *) echo "agent が不正: $cell" >&2; return 2 ;; esac
 
   set_agent "$agent_b"
@@ -124,6 +125,7 @@ r.update(
     load=os.environ["LOAD"],
     requests=len(lines),
     carrier_switched=sum(1 for l in lines if "switched=true" in l),
+    requests_by_calls={c: sum(1 for l in lines if f"calls={c} " in l) for c in ("par", "seq")},
     java_agent_injections=int(os.environ["INJECTIONS"] or 0),
 )
 json.dump(r, open(path, "w"), ensure_ascii=False, indent=2)

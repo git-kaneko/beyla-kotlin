@@ -28,10 +28,14 @@ export const options = {
 
 export default function () {
   const sku = SKUS[Math.floor(Math.random() * SKUS.length)];
+  const headers = { 'Content-Type': 'application/json' };
+  const calls = __ENV.K6_CALLS || '';
+  if (calls === 'mix') headers['X-Calls'] = Math.random() < 0.5 ? 'par' : 'seq';
+  else if (calls) headers['X-Calls'] = calls;
   const res = http.post(
     `${TARGET}/orders`,
     JSON.stringify({ sku, quantity: 1 }),
-    { headers: { 'Content-Type': 'application/json' }, tags: { name: 'POST /orders' } },
+    { headers, tags: { name: 'POST /orders' } },
   );
   check(res, { 'created': (r) => r.status === 201 });
   const pause = Number(__ENV.K6_SLEEP || 0);

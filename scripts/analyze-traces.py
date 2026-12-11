@@ -137,6 +137,8 @@ def fetch_trace(tempo: str, trace_id: str) -> list[dict]:
                         "name": s.get("name", ""),
                         "kind": s.get("kind", ""),
                         "service": service,
+                        "start": int(s.get("startTimeUnixNano") or 0),
+                        "end": int(s.get("endTimeUnixNano") or 0),
                     }
                 )
     return spans
@@ -169,6 +171,8 @@ def analyze(tempo: str, start: int, end: int) -> dict:
     detached_traces = 0
     entrypoint_traces = 0
     well_formed_traces = 0
+    mixed_traces = 0
+    by_calls: dict[str, Counter[str]] = {c: Counter() for c in ("par", "seq", "other")}
     spans_by_service: Counter[str] = Counter()
     orphans_by_service: Counter[str] = Counter()
     spans_per_trace: Counter[int] = Counter()
@@ -223,8 +227,24 @@ def analyze(tempo: str, start: int, end: int) -> dict:
         inventory_servers = sum(
             1 for sp in spans if sp["service"] == "inventory-api" and sp["kind"] in KIND_SERVER
         )
-        if is_entrypoint and inventory_servers >= 2 and not orphans:
+        well_formed = is_entrypoint and inventory_servers >= 2 and not orphans
+        if well_formed:
             well_formed_traces += 1
+
+        order_servers = sum(1 for sp in spans if sp["service"] == "order-api" and sp["kind"] in KIND_SERVER)
+        order_clients = [sp for sp in spans if sp["service"] == "order-api" and sp["kind"] in KIND_CLIENT and sp["name"].startswith("GET ")]
+        if order_servers >= 2 or inventory_servers >= 3 or len(order_clients) >= 3:
+            mixed_traces += 1
+
+        if is_entrypoint:
+            if len(order_clients) == 2:
+                a, b = order_clients
+                calls = "par" if a["start"] < b["end"] and b["start"] < a["end"] else "seq"
+            else:
+                calls = "other"
+            by_calls[calls]["entrypoint"] += 1
+            if well_formed:
+                by_calls[calls]["well_formed"] += 1
 
     traces = len(trace_ids)
     return {
@@ -248,6 +268,8 @@ def analyze(tempo: str, start: int, end: int) -> dict:
         "detached_ratio": round(detached_traces / traces, 4) if traces else 0.0,
         "well_formed_traces": well_formed_traces,
         "well_formed_ratio": round(well_formed_traces / traces, 4) if traces else 0.0,
+        "mixed_traces": mixed_traces,
+        "entrypoint_by_calls": {c: dict(v) for c, v in by_calls.items()},
         "spans_by_service": dict(spans_by_service.most_common()),
         "orphans_by_service": dict(orphans_by_service.most_common()),
         "spans_per_trace_histogram": dict(sorted(spans_per_trace.items())),
@@ -272,6 +294,8 @@ def print_report(r: dict, label: str | None) -> None:
     print(f"  order から分離     : {r['detached_traces']:>7} / {r['traces']:<7} ({r['detached_ratio']:.2%})")
     print(f"  入口トレース       : {r['entrypoint_traces']:>7} / {r['traces']:<7}")
     print(f"  期待どおりの形     : {r['well_formed_traces']:>7} / {r['traces']:<7} ({r['well_formed_ratio']:.2%})")
+    print(f"  混入               : {r['mixed_traces']:>7} / {r['traces']:<7}")
+    print(f"  入口の呼び出し方別 : {r['entrypoint_by_calls']}")
     print(f"\n  根になったスパン: {r['root_span_names']}")
     if r["orphans_by_service"]:
         print(f"\n  親を失ったスパンの内訳: {r['orphans_by_service']}")
