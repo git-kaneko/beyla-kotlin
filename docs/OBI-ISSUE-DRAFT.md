@@ -382,6 +382,8 @@ Happy to test a patch or send a PR if the direction sounds right.
 
 `JdkHttpClientTask` が使う `sendTaskParentThreadContext` には手を入れていない。
 
+ハンクごとの変更理由とケース別の流れは [`OBI-PATCH.md`](OBI-PATCH.md) にまとめた。
+
 ### 8-3. ユニットテスト(OBI の Java エージェント、JUnit、JDK 21)
 
 | # | 内容 | 結果 |
