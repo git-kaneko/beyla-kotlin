@@ -1,0 +1,49 @@
+{
+  "tempo": "http://localhost:3200",
+  "window": {
+    "start": "2026-12-11 18:01:16",
+    "end": "2026-12-11 18:01:37",
+    "seconds": 21
+  },
+  "traces": 4800,
+  "total_spans": 38736,
+  "orphan_spans": 0,
+  "orphan_span_ratio": 0.0,
+  "multi_root_traces": 0,
+  "multi_root_ratio": 0.0,
+  "client_rooted_traces": 0,
+  "client_rooted_ratio": 0.0,
+  "entrypoint_traces": 4800,
+  "zero_root_traces": 0,
+  "detached_traces": 0,
+  "detached_ratio": 0.0,
+  "well_formed_traces": 4800,
+  "well_formed_ratio": 1.0,
+  "mixed_traces": 0,
+  "entrypoint_by_calls": {
+    "par": {
+      "entrypoint": 2368,
+      "well_formed": 2368
+    },
+    "seq": {
+      "entrypoint": 2432,
+      "well_formed": 2432
+    },
+    "other": {}
+  },
+  "spans_by_service": {
+    "inventory-api": 19436,
+    "order-api": 19300
+  },
+  "orphans_by_service": {},
+  "spans_per_trace_histogram": {
+    "8": 4708,
+    "10": 31,
+    "12": 46,
+    "14": 15
+  },
+  "root_span_names": {
+    "order-api · POST /orders": 4800
+  },
+  "label": "mix-vtfix-2 recount"
+}

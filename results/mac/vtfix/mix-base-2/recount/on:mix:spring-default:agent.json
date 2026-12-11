@@ -1,0 +1,61 @@
+{
+  "tempo": "http://localhost:3200",
+  "window": {
+    "start": "2026-12-11 17:58:09",
+    "end": "2026-12-11 17:58:31",
+    "seconds": 22
+  },
+  "traces": 9772,
+  "total_spans": 39117,
+  "orphan_spans": 2,
+  "orphan_span_ratio": 0.0001,
+  "multi_root_traces": 0,
+  "multi_root_ratio": 0.0,
+  "client_rooted_traces": 4920,
+  "client_rooted_ratio": 0.5035,
+  "entrypoint_traces": 4850,
+  "zero_root_traces": 2,
+  "detached_traces": 2,
+  "detached_ratio": 0.0002,
+  "well_formed_traces": 2388,
+  "well_formed_ratio": 0.2444,
+  "mixed_traces": 3,
+  "entrypoint_by_calls": {
+    "par": {
+      "entrypoint": 3,
+      "well_formed": 3
+    },
+    "seq": {
+      "entrypoint": 2382,
+      "well_formed": 2382
+    },
+    "other": {
+      "entrypoint": 2465,
+      "well_formed": 3
+    }
+  },
+  "spans_by_service": {
+    "inventory-api": 19618,
+    "order-api": 19499
+  },
+  "orphans_by_service": {
+    "inventory-api": 2
+  },
+  "spans_per_trace_histogram": {
+    "1": 1,
+    "2": 2441,
+    "3": 4831,
+    "4": 23,
+    "5": 88,
+    "8": 2344,
+    "10": 34,
+    "11": 3,
+    "12": 7
+  },
+  "root_span_names": {
+    "order-api · POST /orders": 4850,
+    "order-api · GET /price/*": 2462,
+    "order-api · GET /stock/*": 2458
+  },
+  "label": "mix-base-2 recount"
+}
